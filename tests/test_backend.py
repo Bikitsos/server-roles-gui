@@ -66,3 +66,18 @@ def test_csv_without_name_column_is_rejected(tmp_path):
     path.write_text("Foo\nbar\n")
     with pytest.raises(BackendError):
         backend.load_backup(path)
+
+
+def test_install_reports_skipped_and_failed_features(monkeypatch):
+    output = json.dumps({
+        "Success": False, "RestartNeeded": "Yes", "ExitCode": "Success",
+        "FeatureResult": {"Name": "DNS", "DisplayName": "DNS Server", "Success": True},
+        "Skipped": "PowerShell-ISE",
+        "Errors": {"Name": "Bad", "Error": "boom"},
+    })
+    monkeypatch.setattr(backend, "demo_mode", lambda: False)
+    monkeypatch.setattr(backend, "_run_powershell", lambda script: output)
+    result = backend.install_features([Feature("DNS Server", "DNS"), Feature("ISE", "PowerShell-ISE")])
+    assert [f.name for f in result.skipped] == ["PowerShell-ISE"]
+    assert result.errors == [("Bad", "boom")]
+    assert result.installed_count == 1 and not result.success

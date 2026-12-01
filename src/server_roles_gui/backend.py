@@ -76,6 +76,8 @@ class InstallResult:
     exit_code: str
     failed: list[Feature]
     installed_count: int
+    skipped: list[Feature] = field(default_factory=list)  # not available on this server
+    errors: list[tuple[str, str]] = field(default_factory=list)  # (feature name, error message)
 
 
 # --- Pure helpers -----------------------------------------------------------
@@ -293,12 +295,25 @@ def install_features(features: list[Feature]) -> InstallResult:
         _demo_installed.update(features)
         return InstallResult(True, "No", "Success", [], len(names))
     quoted = ",".join(f"'{n}'" for n in names)
+    # One unknown name makes Install-WindowsFeature reject the whole batch, so unavailable
+    # features are skipped up front, and if the batch still fails each feature is tried alone.
     out = _run_powershell(
-        f"$r = Install-WindowsFeature -Name {quoted} -IncludeManagementTools; "
-        "[pscustomobject]@{ Success = [bool]$r.Success; RestartNeeded = [string]$r.RestartNeeded; "
-        "ExitCode = [string]$r.ExitCode; FeatureResult = @($r.FeatureResult | ForEach-Object { "
-        "[pscustomobject]@{ Name = $_.Name; DisplayName = $_.DisplayName; Success = [bool]$_.Success } }) } "
-        "| ConvertTo-Json -Depth 4 -Compress"
+        f"$names = @({quoted}); "
+        "$avail = @(Get-WindowsFeature | ForEach-Object { $_.Name }); "
+        "$valid = @($names | Where-Object { $avail -contains $_ }); "
+        "$skipped = @($names | Where-Object { $avail -notcontains $_ }); "
+        "$results = @(); $errors = @(); $restart = 'No'; $ok = $true; $exit = ''; "
+        "function Collect($r) { "
+        "if ($r.RestartNeeded -eq 'Yes') { $global:restart = 'Yes' }; "
+        "if (-not $r.Success) { $global:ok = $false }; $global:exit = [string]$r.ExitCode; "
+        "$global:results += @($r.FeatureResult | ForEach-Object { "
+        "[pscustomobject]@{ Name = $_.Name; DisplayName = $_.DisplayName; Success = [bool]$_.Success } }) }; "
+        "if ($valid.Count -gt 0) { try { Collect (Install-WindowsFeature -Name $valid -IncludeManagementTools) } "
+        "catch { $results = @(); $ok = $true; foreach ($n in $valid) { try { "
+        "Collect (Install-WindowsFeature -Name $n -IncludeManagementTools) } "
+        "catch { $ok = $false; $errors += [pscustomobject]@{ Name = $n; Error = $_.Exception.Message } } } } }; "
+        "[pscustomobject]@{ Success = $ok; RestartNeeded = $restart; ExitCode = $exit; "
+        "FeatureResult = $results; Skipped = $skipped; Errors = $errors } | ConvertTo-Json -Depth 4 -Compress"
     )
     try:
         data = json.loads(out)
@@ -306,10 +321,15 @@ def install_features(features: list[Feature]) -> InstallResult:
         raise BackendError(f"Unexpected output from Install-WindowsFeature: {e}") from None
     results = _as_list(data.get("FeatureResult"))
     failed = [r for r in results if not r.get("Success")]
+    display = {f.name: f.display_name for f in features}
+    skipped = [Feature(display.get(n, n), n) for n in _as_list(data.get("Skipped"))]
+    errors = [(str(e.get("Name")), str(e.get("Error"))) for e in _as_list(data.get("Errors"))]
     return InstallResult(
-        success=bool(data.get("Success")),
+        success=bool(data.get("Success")) and not errors,
         restart_needed=str(data.get("RestartNeeded") or ""),
         exit_code=str(data.get("ExitCode") or ""),
         failed=_features_from(failed),
         installed_count=len(results) - len(failed),
+        skipped=sorted(skipped),
+        errors=errors,
     )

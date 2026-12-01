@@ -450,8 +450,12 @@ class MainWindow(QMainWindow):
                 f"Finished. Success: {result.success}; installed: {result.installed_count}; "
                 f"exit code: {result.exit_code}; restart needed: {result.restart_needed}"
             )
+            for f in result.skipped:
+                self.install_log.appendPlainText(f"SKIPPED (not available on this server): {f.name}")
             for f in result.failed:
                 self.install_log.appendPlainText(f"FAILED: {f.display_name} ({f.name})")
+            for name, message in result.errors:
+                self.install_log.appendPlainText(f"FAILED: {name}: {message}")
             if result.restart_needed.lower() == "yes":
                 QMessageBox.warning(self, "Restart required",
                                     "A restart is required to complete the installation.\nPlease restart the server manually.")
