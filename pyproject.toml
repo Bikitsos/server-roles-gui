@@ -1,0 +1,25 @@
+[project]
+name = "server-roles-gui"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Panayiotis Papallis", email = "panayiotis@papallis.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "pyside6>=6.12.0",
+]
+
+[project.scripts]
+server-roles-gui = "server_roles_gui:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pyinstaller>=6.22.3",
+    "pytest>=9.2.0",
+]
