@@ -45,3 +45,24 @@ def test_missing_and_invalid_files(tmp_path):
 def test_install_rejects_unsafe_names():
     with pytest.raises(BackendError):
         backend.install_features([Feature("x", "DNS'; Remove-Item C:\\ -Recurse; '")])
+
+
+def test_load_export_csv_with_name_column_only(tmp_path):
+    # Format produced by PowerShell Export-Csv: quoted, CRLF, only a Name column.
+    path = tmp_path / "Roles.csv"
+    path.write_bytes(b'\xef\xbb\xbf"Name"\r\n"Web-Server"\r\n"DNS"\r\n"DNS"\r\n\r\n')
+    backup = backend.load_backup(path)
+    assert [f.name for f in backup.features] == ["DNS", "Web-Server"]
+
+
+def test_csv_roundtrip_keeps_display_names(tmp_path):
+    path = tmp_path / "out.csv"
+    backend.save_backup(backend.make_backup([Feature("DNS Server", "DNS")]), path)
+    assert backend.load_backup(path).features == [Feature("DNS Server", "DNS")]
+
+
+def test_csv_without_name_column_is_rejected(tmp_path):
+    path = tmp_path / "bad.csv"
+    path.write_text("Foo\nbar\n")
+    with pytest.raises(BackendError):
+        backend.load_backup(path)

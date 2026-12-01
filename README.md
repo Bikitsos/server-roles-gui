@@ -11,6 +11,10 @@ features. It is a GUI version of `ServerRolesMenu.ps1` and reads/writes the same
 | 3. Compare with backup | **Compare** tab (filter by status/text) |
 | 4. View backup | **Backup File** tab |
 | 5. Export elsewhere | **Export to…** |
+| (new) Restore from a role list | **Import CSV…** (a CSV with a `Name` column, e.g. from `Get-WindowsFeature \| Where Installed \| Select Name \| Export-Csv`) |
+
+Backup files can be `.json` (same format as the script) or `.csv`; **Backup now** / **Export to…** write
+CSV when the file name ends in `.csv`. A CSV without a `DisplayName` column shows the feature name instead.
 
 Features are read with `Get-WindowsFeature` and installed with
 `Install-WindowsFeature -IncludeManagementTools` via `powershell.exe`. Installing requires

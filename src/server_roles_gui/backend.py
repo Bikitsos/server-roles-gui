@@ -5,6 +5,7 @@ backups are interchangeable between the script and this app.
 """
 from __future__ import annotations
 
+import csv
 import ctypes
 import json
 import os
@@ -132,7 +133,49 @@ def make_backup(features: list[Feature]) -> Backup:
     )
 
 
+def _is_csv(path: Path) -> bool:
+    return path.suffix.lower() == ".csv"
+
+
+def _save_csv(backup: Backup, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.writer(fh, quoting=csv.QUOTE_ALL)
+        writer.writerow(["Name", "DisplayName"])
+        writer.writerows((f.name, f.display_name) for f in backup.features)
+    backup.path = path
+
+
+def _load_csv(path: Path) -> Backup:
+    """Reads a PowerShell Export-Csv role list: a "Name" column, optional "DisplayName"."""
+    try:
+        with path.open(newline="", encoding="utf-8-sig") as fh:
+            reader = csv.DictReader(fh)
+            columns = {(c or "").strip().lower(): c for c in reader.fieldnames or []}
+            if "name" not in columns:
+                raise BackendError('The CSV file needs a "Name" column with the feature names.')
+            name_col, display_col = columns["name"], columns.get("displayname")
+            features = {}
+            for row in reader:
+                name = (row.get(name_col) or "").strip()
+                if name:
+                    display = (row.get(display_col) or "").strip() if display_col else ""
+                    features[name] = Feature(display or name, name)
+    except FileNotFoundError:
+        raise BackendError(f"Backup file not found: {path}") from None
+    except (OSError, UnicodeDecodeError, csv.Error) as e:
+        raise BackendError(f"Could not read CSV file: {e}") from None
+    return Backup(
+        source=path.stem,
+        date=datetime.fromtimestamp(path.stat().st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
+        features=sorted(features.values()),
+        path=path,
+    )
+
+
 def save_backup(backup: Backup, path: Path) -> None:
+    if _is_csv(path):
+        return _save_csv(backup, path)
     data = {
         "BackupSource": backup.source,
         "BackupDate": backup.date,
@@ -148,6 +191,8 @@ def save_backup(backup: Backup, path: Path) -> None:
 
 
 def load_backup(path: Path) -> Backup:
+    if _is_csv(path):
+        return _load_csv(path)
     try:
         # utf-8-sig: Windows PowerShell's "UTF8" encoding writes a BOM.
         data = json.loads(path.read_text(encoding="utf-8-sig"))

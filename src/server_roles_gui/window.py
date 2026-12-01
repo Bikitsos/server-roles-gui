@@ -144,6 +144,10 @@ class MainWindow(QMainWindow):
         browse = QPushButton("Browse…")
         browse.clicked.connect(self._browse)
         row.addWidget(browse)
+        import_csv = QPushButton("Import CSV…")
+        import_csv.setToolTip("Load a role list CSV (e.g. from Export-Csv with a Name column) to compare and restore")
+        import_csv.clicked.connect(self._import_csv)
+        row.addWidget(import_csv)
         self.backup_btn = QPushButton("Backup now")
         self.backup_btn.setToolTip("Save this server's installed roles and features to the backup file")
         self.backup_btn.clicked.connect(lambda: self.backup_now(self._backup_path()))
@@ -289,12 +293,23 @@ class MainWindow(QMainWindow):
 
     def _browse(self):
         path, _ = QFileDialog.getSaveFileName(
-            self, "Select backup file", self.path_edit.text(), "JSON files (*.json);;All files (*)",
+            self, "Select backup file", self.path_edit.text(),
+            "Backup files (*.json *.csv);;JSON files (*.json);;CSV files (*.csv);;All files (*)",
             options=QFileDialog.Option.DontConfirmOverwrite,
         )
         if path:
             self.path_edit.setText(path)
             self._load_backup_file(silent=True)
+
+    def _import_csv(self):
+        start = str(self._backup_path().parent)
+        path, _ = QFileDialog.getOpenFileName(self, "Import role list", start, "CSV files (*.csv);;All files (*)")
+        if not path:
+            return
+        self.path_edit.setText(path)
+        self._load_backup_file()
+        if self.backup is not None:
+            self.tabs.setCurrentIndex(3)
 
     def refresh_current(self):
         def done(features):
@@ -335,7 +350,7 @@ class MainWindow(QMainWindow):
     def _export(self):
         path, _ = QFileDialog.getSaveFileName(
             self, "Export backup", str(self._backup_path().parent / "ServerRoles-export.json"),
-            "JSON files (*.json)",
+            "JSON files (*.json);;CSV files (*.csv)",
         )
         if path:
             self.backup_now(Path(path))
