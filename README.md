@@ -39,3 +39,9 @@ build.bat
 ```
 
 Output: `dist\ServerRolesManager.exe`.
+
+## Releases
+
+Pushing a `v*` tag runs the **Build** GitHub Action, which tests, builds
+`ServerRolesManager.exe` on Windows and attaches it to a GitHub release. `release.bat [patch|minor|major]`
+bumps the version, commits, tags and pushes. Every push and pull request also uploads the exe as a workflow artifact.
